@@ -7,16 +7,14 @@ use Illuminate\Http\Request;
 use SimpleXMLElement;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class PostsController extends Controller
 {
-    // Validasi Accept Header (hanya application/json atau application/xml)
-    // Validasi Accept Header (dilonggarkan agar default Postman tetap jalan)
     private function validateAccept(Request $request)
     {
         $accept = $request->header('Accept');
 
-        // Jika Postman mengirim */* atau kosong, anggap minta JSON
         if ($accept === '*/*' || empty($accept)) {
             return 'application/json';
         }
@@ -27,19 +25,6 @@ class PostsController extends Controller
         return $accept;
     }
 
-    // Validasi Content-Type Header (dilonggarkan)
-    private function validateContentType(Request $request)
-    {
-        $contentType = $request->header('Content-Type');
-
-        // Izinkan JSON, Form-urlencoded, atau kosong
-        if ($contentType === 'application/json' || $contentType === 'application/x-www-form-urlencoded' || empty($contentType)) {
-            return true;
-        }
-        return false;
-    }
-
-    // Helper penentu format response (JSON atau XML)
     private function buildResponse($data, $acceptHeader, $status = 200)
     {
         if ($acceptHeader === 'application/xml') {
@@ -52,7 +37,6 @@ class PostsController extends Controller
         return response()->json($data, $status);
     }
 
-    // Helper konversi array ke XML
     private function arrayToXml($data, &$xmlData)
     {
         foreach ($data as $key => $value) {
@@ -68,13 +52,31 @@ class PostsController extends Controller
         }
     }
 
+    // Helper response 403 Forbidden
+    private function unauthorizedResponse()
+    {
+        return response()->json([
+            'success' => false,
+            'status'  => 403,
+            'message' => 'You are unauthorized'
+        ], 403);
+    }
+
     // GET /posts (Read All)
     public function index(Request $request)
     {
-        $posts = Post::where(['user_id' => Auth::user()->id])
-            ->orderBy('id', 'DESC')
-            ->paginate(2)
-            ->toArray();
+        if (Gate::denies('read-post')) {
+            return $this->unauthorizedResponse();
+        }
+
+        if (Auth::user()->role === 'admin') {
+            $posts = Post::orderBy('id', 'DESC')->paginate(2)->toArray();
+        } else {
+            $posts = Post::where(['user_id' => Auth::user()->id])
+                ->orderBy('id', 'DESC')
+                ->paginate(2)
+                ->toArray();
+        }
 
         $response = [
             'total_count' => $posts['total'],
@@ -87,6 +89,32 @@ class PostsController extends Controller
         ];
 
         return response()->json($response, 200);
+    }
+
+    // POST /posts (Create) -> Tantangan #1
+    public function store(Request $request)
+    {
+        if (Gate::denies('create-post')) {
+            return $this->unauthorizedResponse();
+        }
+
+        $input = $request->only(['title', 'content', 'status']);
+        $validationRules = [
+            'title'   => 'required|min:5',
+            'content' => 'required|min:10',
+            'status'  => 'required|in:draft,published',
+        ];
+
+        $validator = Validator::make($input, $validationRules);
+        if ($validator->fails()) {
+            return response()->json($validator->errors(), 400);
+        }
+
+        // user_id otomatis diambil dari user yang sedang login
+        $input['user_id'] = Auth::user()->id;
+
+        $post = Post::create($input);
+        return response()->json($post, 201);
     }
 
     // GET /post/{id} (Read Detail) -> Tantangan #2
@@ -102,94 +130,44 @@ class PostsController extends Controller
             abort(404);
         }
 
+        if (Gate::denies('read-detail-post', $post)) {
+            return $this->unauthorizedResponse();
+        }
+
         return $this->buildResponse($post, $accept, 200);
     }
 
-    // POST /posts (Create) -> Tantangan #1
-    public function store(Request $request)
-    {
-        // $accept = $this->validateAccept($request);
-        // if (!$accept) {
-        //     return response('Not Acceptable!', 406);
-        // }
-
-        // if (!$this->validateContentType($request)) {
-        //     return response('Unsupported Media Type', 415);
-        // }
-        // $userAda = \App\Models\User::find($request->user_id);
-        // if (!$userAda) {
-        //     return response()->json(['pesan_debug' => 'Lumen tidak bisa menemukan user dengan ID ini di database yang sedang dipakai'], 404);
-        // }
-
-        $input = $request->all();
-        $validationRules = [
-            'title' => 'required|min:5',
-            'content' => 'required|min:10',
-            'status' => 'required|in:draft,published',
-            'user_id' => 'required|exists:users,id'
-        ];
-
-        $validator = Validator::make($input, $validationRules);
-
-        if ($validator->fails()) {
-            return response()->json($validator->errors(), 400);
-        }
-
-        $post = Post::create($input);
-        return response()->json($post, 200);
-        return $this->buildResponse($post, $accept, 201);
-    }
-
-    // PUT /post/{id} (Update) -> Tantangan #2 & #3
+    // PUT /post/{id} (Update)
     public function update(Request $request, $id)
     {
-        // $accept = $this->validateAccept($request);
-        // if (!$accept) {
-        //     return response('Not Acceptable!', 406);
-        // }
-
-        // if (!$this->validateContentType($request)) {
-        //     return response('Unsupported Media Type', 415);
-        // }
-
-        // $post = Post::find($id);
-        // if (!$post) {
-        //     return $this->buildResponse(['message' => 'Post not found'], $accept, 404);
-        // }
-
-        $input = $request->all();
-
         $post = Post::find($id);
-
         if (!$post) {
             abort(404);
         }
 
-        // validation
+        if (Gate::denies('update-post', $post)) {
+            return $this->unauthorizedResponse();
+        }
+
+        $input = $request->only(['title', 'content', 'status']);
         $validationRules = [
-            'title' => 'required|min:5',
+            'title'   => 'required|min:5',
             'content' => 'required|min:10',
-            'status' => 'required|in:draft,published',
-            'user_id' => 'required|exists:users,id'
+            'status'  => 'required|in:draft,published',
         ];
 
         $validator = Validator::make($input, $validationRules);
-
         if ($validator->fails()) {
             return response()->json($validator->errors(), 400);
         }
-        // validation end
 
         $post->fill($input);
         $post->save();
 
         return response()->json($post, 200);
-
-        $post->update($request->all());
-        return $this->buildResponse($post, $accept);
     }
 
-    // DELETE /post/{id} (Delete) -> Tantangan #2
+    // DELETE /post/{id} (Delete) -> Tantangan #3
     public function destroy(Request $request, $id)
     {
         $accept = $this->validateAccept($request);
@@ -200,6 +178,10 @@ class PostsController extends Controller
         $post = Post::find($id);
         if (!$post) {
             abort(404);
+        }
+
+        if (Gate::denies('delete-post', $post)) {
+            return $this->unauthorizedResponse();
         }
 
         $post->delete();

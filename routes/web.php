@@ -79,3 +79,10 @@ $router->group(['middleware' => ['auth']], function () use ($router) {
     $router->put('/tasks/{id}', 'TaskController@update');
     $router->delete('/tasks/{id}', 'TaskController@destroy');
 });
+
+// Public Posts (Tanpa Middleware Auth - Tantangan #4)
+$router->group(['prefix' => 'public'], function () use ($router) {
+    $router->get('/posts', 'Public\PostsController@index');
+    $router->get('/post/{id}', 'Public\PostsController@show');
+    $router->post('/posts', 'Public\PostsController@create');
+});
