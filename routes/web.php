@@ -86,3 +86,16 @@ $router->group(['prefix' => 'public'], function () use ($router) {
     $router->get('/post/{id}', 'Public\PostsController@show');
     $router->post('/posts', 'Public\PostsController@create');
 });
+
+// Public routing (Resource Relationship + Tantangan)
+$router->get('/public/posts', 'PublicController\PostsController@index');
+$router->get('/public/post/{id}', 'PublicController\PostsController@show');
+$router->get('/public/post/{postId}/comments', 'CommentsController@getByPost');
+$router->get('/public/profiles/{userId}', 'ProfilesController@show');
+$router->get('/public/users/{id}', 'PublicController\UsersController@show');
+
+// Protected routing untuk Comment & Profile (Butuh Login / Bearer Token)
+$router->group(['middleware' => ['auth']], function () use ($router) {
+    $router->post('/post/{postId}/comments', 'CommentsController@store');
+    $router->post('/profiles', 'ProfilesController@store');
+});
