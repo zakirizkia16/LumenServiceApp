@@ -92,6 +92,10 @@ $router->get('/public/posts', 'PublicController\PostsController@index');
 $router->get('/public/post/{id}', 'PublicController\PostsController@show');
 $router->get('/public/post/{postId}/comments', 'CommentsController@getByPost');
 $router->get('/public/profiles/{userId}', 'ProfilesController@show');
+$router->get('/profile/{userId}', 'ProfilesController@show');
+$router->get('/profiles/image/{imageName}', 'ProfilesController@image');
+$router->get('/profile/image/{imageName}', 'ProfilesController@image');
+$router->get('/posts/image/{imageName}', 'PostsController@image');
 $router->get('/public/users/{id}', 'PublicController\UsersController@show');
 
 // Protected routing untuk Comment & Profile (Butuh Login / Bearer Token)

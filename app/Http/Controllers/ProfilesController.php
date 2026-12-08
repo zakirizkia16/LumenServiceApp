@@ -4,6 +4,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Profile;
+use App\Support\UploadedImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
@@ -14,25 +15,20 @@ class ProfilesController extends Controller
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'first_name' => 'required|min:2',
-            'last_name'  => 'required|min:2',
+            'first_name' => 'required|string|min:2|max:100',
+            'last_name'  => 'required|string|min:2|max:100',
             'summary'    => 'nullable|string',
-            'image'      => 'nullable|string',
+            'image'      => UploadedImage::RULE,
         ]);
 
         if ($validator->fails()) {
             return response()->json($validator->errors(), 400);
         }
 
-        $profile = Profile::updateOrCreate(
-            ['user_id' => Auth::user()->id],
-            [
-                'first_name' => $request->input('first_name'),
-                'last_name'  => $request->input('last_name'),
-                'summary'    => $request->input('summary'),
-                'image'      => $request->input('image'),
-            ]
-        );
+        $profile = Profile::firstOrNew(['user_id' => Auth::user()->id]);
+        $profile->fill($request->only(['first_name', 'last_name']));
+        $profile->summary = $request->input('summary');
+        UploadedImage::save($profile, 'image_profile', $request->file('image'));
 
         $profile->load(['user' => function ($query) {
             $query->select('id', 'name', 'email', 'role');
@@ -56,5 +52,10 @@ class ProfilesController extends Controller
         }
 
         return response()->json($profile, 200);
+    }
+
+    public function image($imageName)
+    {
+        return UploadedImage::response('image_profile', $imageName);
     }
 }

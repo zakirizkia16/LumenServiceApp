@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Post;
+use App\Support\UploadedImage;
 use Illuminate\Http\Request;
 use SimpleXMLElement;
 use Illuminate\Support\Facades\Validator;
@@ -98,11 +99,12 @@ class PostsController extends Controller
             return $this->unauthorizedResponse();
         }
 
-        $input = $request->only(['title', 'content', 'status']);
+        $input = $request->only(['title', 'content', 'status', 'image']);
         $validationRules = [
             'title'   => 'required|min:5',
             'content' => 'required|min:10',
             'status'  => 'required|in:draft,published',
+            'image'   => UploadedImage::RULE,
         ];
 
         $validator = Validator::make($input, $validationRules);
@@ -110,10 +112,13 @@ class PostsController extends Controller
             return response()->json($validator->errors(), 400);
         }
 
+        unset($input['image']);
+
         // user_id otomatis diambil dari user yang sedang login
         $input['user_id'] = Auth::user()->id;
 
-        $post = Post::create($input);
+        $post = new Post($input);
+        UploadedImage::save($post, 'image_post', $request->file('image'));
         return response()->json($post, 201);
     }
 
@@ -185,6 +190,12 @@ class PostsController extends Controller
         }
 
         $post->delete();
+        UploadedImage::delete('image_post', $post->image);
         return $this->buildResponse(['message' => 'Post deleted successfully'], $accept, 200);
+    }
+
+    public function image($imageName)
+    {
+        return UploadedImage::response('image_post', $imageName);
     }
 }
